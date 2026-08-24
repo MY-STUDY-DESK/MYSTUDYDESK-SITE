@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MY STUDY DESK — Plan. Focus. Achieve.</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & Babel CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: '#2563eb',
+            tealAccent: '#10b981',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    @keyframes bounce-slow {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+    .animate-bounce-slow {
+      animation: bounce-slow 1.5s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-blue-600 selection:text-white">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // --- Audio Feedback Helper ---
+    const playSuccessChime = () => {
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1046.5, audioCtx.currentTime + 0.3);
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.35);
+      } catch (e) {
+        console.warn('AudioContext not supported');
+      }
+    };
+
+    // Vector SVG representation of the MY STUDY DESK logo
+    const MyStudyDeskLogo = ({ className = "w-10 h-10" }) => (
+      <svg className={className} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M 20 50 A 30 30 0 1 1 80 50" stroke="#0f172a" strokeWidth="4" strokeLinecap="round" fill="none" />
+        <path d="M 36 28 L 31 37" stroke="#0f172a" strokeWidth="3" strokeLinecap="round" />
+        <path d="M 40 25 L 47 31 L 43 36 L 36 30 Z" fill="#0f172a" />
+        <path d="M 43 32 L 48 37" stroke="#fbbf24" strokeWidth="2.5" strokeLinecap="round" />
+        <path d="M 37 45 C 42 41, 48 41, 50 45 C 52 41, 58 41, 63 45 L 63 47 C 58 43, 52 43, 50 47 C 48 43, 42 43, 37 47 Z" fill="#ffffff" stroke="#0f172a" strokeWidth="1" />
+        <rect x="63" y="34" width="4" height="12" rx="1" fill="#2563eb" />
+        <rect x="68" y="32" width="4" height="14" rx="1" fill="#10b981" />
+        <rect x="73" y="33" width="4" height="13" rx="1" fill="#f59e0b" />
+        <path d="M 80 43 Q 83 37 84 35 Q 85 41 82 43 Z" fill="#10b981" />
+        <path d="M 80 43 H 84 L 83 46 H 81 Z" fill="#e2e8f0" />
+        <rect x="18" y="47" width="64" height="4" rx="2" fill="#0f172a" />
+        <path d="M 24 53 V 68 H 48 V 53 H 41 L 36 61 L 31 53 Z" fill="#0f172a" />
+        <rect x="52" y="53" width="24" height="15" rx="2" fill="#1e293b" stroke="#0f172a" strokeWidth="2" />
+        <circle cx="64" cy="60.5" r="2" fill="#ffffff" />
+        <path d="M 23 51 V 70 Q 23 72 26 72 H 74 Q 77 72 77 70 V 51" stroke="#0f172a" strokeWidth="3" fill="none" strokeLinecap="round" />
+      </svg>
+    );
+
+    function MyStudyDeskApp() {
+      // --- Auth & Session State ---
+      const [isAuthenticated, setIsAuthenticated] = useState(false);
+      const [authModalOpen, setAuthModalOpen] = useState(true);
+      const [authMethod, setAuthMethod] = useState('email');
+      const [phoneStep, setPhoneStep] = useState('send');
+      const [phoneInput, setPhoneInput] = useState('');
+      const [otpInput, setOtpInput] = useState('');
+
+      // --- Security PIN State ---
+      const [securityPin, setSecurityPin] = useState(null);
+      const [isVaultLocked, setIsVaultLocked] = useState(false);
+      const [pinModalOpen, setPinModalOpen] = useState(false);
+      const [pinMode, setPinMode] = useState('set');
+      const [enteredPin, setEnteredPin] = useState(['', '', '', '']);
+      const [confirmPin, setConfirmPin] = useState(['', '', '', '']);
+      const [isConfirmingPinStep, setIsConfirmingPinStep] = useState(false);
+      const [pinError, setPinError] = useState('');
+      const pinRefs = useRef([]);
+
+      // --- User Profile & Unlockable Perks ---
+      const [user, setUser] = useState({
+        name: 'Alex Johnson',
+        email: 'student@mystudydesk.io',
+        avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
+        department: 'Electrical & Electronics',
+        semester: '4',
+        streak: 0,
+        hasMasterBadge: false,
+        hasGlowingCrown: false,
+        neonTheme: false,
+        sfxEnabled: false,
+      });
+
+      // --- Modals State ---
+      const [profileModalOpen, setProfileModalOpen] = useState(false);
+      const [helpModalOpen, setHelpModalOpen] = useState(false);
+      const [promoCodeInput, setPromoCodeInput] = useState('');
+      const [promoMessage, setPromoMessage] = useState({ text: '', type: '' });
+      const [copiedEmail, setCopiedEmail] = useState(false);
+
+      // --- Subjects & Notes State ---
+      const [subjects, setSubjects] = useState([
+        { id: '1', name: 'Digital Electronics' },
+        { id: '2', name: 'Microcontroller 8051' },
+      ]);
+      const [selectedSubjectId, setSelectedSubjectId] = useState('1');
+      const [newSubjectName, setNewSubjectName] = useState('');
+
+      const [notes, setNotes] = useState([
+        { id: '101', subjectId: '1', title: 'Logic Gates & Truth Tables', content: 'Universal NAND & NOR gate configurations and boolean reduction.' },
+        { id: '102', subjectId: '1', title: 'Flip-Flops (JK & D)', content: 'Clock triggering mechanisms and master-slave latch state setups.' },
+        { id: '103', subjectId: '2', title: 'Timer Modes & TMOD Register', content: 'Mode 1 16-bit timer programming and calculation of TH0/TL0 reload values.' },
+      ]);
+      const [newNoteTitle, setNewNoteTitle] = useState('');
+      const [newNoteContent, setNewNoteContent] = useState('');
+
+      // --- Derived Data ---
+      const totalSubjects = subjects.length;
+      const filteredNotes = notes.filter((n) => n.subjectId === selectedSubjectId);
+      const activeSubject = subjects.find((s) => s.id === selectedSubjectId);
+
+      const getNoteCount = (subjectId) => notes.filter((n) => n.subjectId === subjectId).length;
+
+      const triggerActivity = () => {
+        if (user.streak === 0) {
+          setUser((prev) => ({ ...prev, streak: 1 }));
+        }
+      };
+
+      // --- Auth Handlers ---
+      const handleEmailAuth = (e) => {
+        e.preventDefault();
+        setIsAuthenticated(true);
+        setAuthModalOpen(false);
+        triggerActivity();
+      };
+
+      const handleOAuthLogin = (provider) => {
+        setIsAuthenticated(true);
+        setAuthModalOpen(false);
+        triggerActivity();
+      };
+
+      const handlePhoneSubmit = (e) => {
+        e.preventDefault();
+        if (phoneStep === 'send') {
+          if (phoneInput.length >= 10) setPhoneStep('verify');
+        } else {
+          if (otpInput.length === 6) {
+            setIsAuthenticated(true);
+            setAuthModalOpen(false);
+            triggerActivity();
+          }
+        }
+      };
+
+      // --- Profile & Promo Code Handlers ---
+      const handleAvatarChange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          const previewUrl = URL.createObjectURL(file);
+          setUser((prev) => ({ ...prev, avatarUrl: previewUrl }));
+        }
+      };
+
+      const handleApplyPromo = (e) => {
+        e.preventDefault();
+        const code = promoCodeInput.trim().toUpperCase();
+        if (code === 'BOOK') {
+          setUser((prev) => ({
+            ...prev,
+            hasMasterBadge: true,
+            hasGlowingCrown: true,
+            neonTheme: true,
+            sfxEnabled: true,
+          }));
+          playSuccessChime();
+          setPromoMessage({ text: 'Master Tier Unlocked: Crown, Badge, Theme & SFX Activated!', type: 'success' });
+          setPromoCodeInput('');
+        } else {
+          setPromoMessage({ text: 'Invalid or expired promotional code.', type: 'error' });
+        }
+      };
+
+      // --- Security PIN Handlers ---
+      const handlePinDigitChange = (index, val, isConfirm = false) => {
+        if (!/^\d*$/.test(val)) return;
+        const targetArray = isConfirm ? [...confirmPin] : [...enteredPin];
+        targetArray[index] = val.slice(-1);
+        if (isConfirm) setConfirmPin(targetArray);
+        else setEnteredPin(targetArray);
+        setPinError('');
+
+        if (val && index < 3) {
+          pinRefs.current[index + 1]?.focus();
+        }
+      };
+
+      const handleSetPinSubmit = (e) => {
+        e.preventDefault();
+        const pinStr = enteredPin.join('');
+        const confirmStr = confirmPin.join('');
+
+        if (!isConfirmingPinStep) {
+          if (pinStr.length < 4) {
+            setPinError('Enter all 4 digits.');
+            return;
+          }
+          setIsConfirmingPinStep(true);
+          setTimeout(() => pinRefs.current[0]?.focus(), 50);
+          return;
+        }
+
+        if (pinStr !== confirmStr) {
+          setPinError('PINs do not match. Try again.');
+          setConfirmPin(['', '', '', '']);
+          return;
+        }
+
+        setSecurityPin(pinStr);
+        setPinModalOpen(false);
+        setIsConfirmingPinStep(false);
+        setEnteredPin(['', '', '', '']);
+        setConfirmPin(['', '', '', '']);
+        alert('4-Digit Security PIN successfully enabled!');
+      };
+
+      const handleUnlockSubmit = (e) => {
+        e.preventDefault();
+        const pinStr = enteredPin.join('');
+        if (pinStr === securityPin) {
+          setIsVaultLocked(false);
+          setPinModalOpen(false);
+          setEnteredPin(['', '', '', '']);
+          setPinError('');
+        } else {
+          setPinError('Incorrect 4-digit PIN. Try again.');
+          setEnteredPin(['', '', '', '']);
+          pinRefs.current[0]?.focus();
+        }
+      };
+
+      const lockVault = () => {
+        if (!securityPin) {
+          setPinMode('set');
+          setPinModalOpen(true);
+        } else {
+          setIsVaultLocked(true);
+          setPinMode('unlock');
+          setPinModalOpen(true);
+        }
+      };
+
+      // --- Subject & Note Handlers ---
+      const handleAddSubject = (e) => {
+        e.preventDefault();
+        if (!newSubjectName.trim()) return;
+        const newSub = { id: Date.now().toString(), name: newSubjectName.trim() };
+        setSubjects([...subjects, newSub]);
+        setSelectedSubjectId(newSub.id);
+        setNewSubjectName('');
+        triggerActivity();
+      };
+
+      const handleAddNote = (e) => {
+        e.preventDefault();
+        if (!newNoteTitle.trim()) return;
+        const newN = {
+          id: Date.now().toString(),
+          subjectId: selectedSubjectId,
+          title: newNoteTitle.trim(),
+          content: newNoteContent.trim(),
+        };
+        setNotes([newN, ...notes]);
+        setNewNoteTitle('');
+        setNewNoteContent('');
+        triggerActivity();
+      };
+
+      return (
+        <div className={`min-h-screen flex flex-col transition-colors duration-500 ${user.neonTheme ? 'bg-slate-950 text-purple-100' : 'bg-slate-950 text-slate-100'}`}>
+          
+          {/* HEADER / NAVBAR */}
+          <header className={`border-b sticky top-0 z-30 px-6 py-2.5 flex items-center justify-between backdrop-blur-md ${user.neonTheme ? 'border-purple-900/60 bg-slate-950/80 shadow-lg shadow-purple-950/30' : 'border-slate-800 bg-slate-950/85'}`}>
+            
+            {/* Logo and Brand */}
+            <div className="flex items-center space-x-3 select-none">
+              <div className="w-11 h-11 rounded-xl bg-white flex items-center justify-center p-1 shadow-lg shadow-blue-500/20 border border-slate-200">
+                <MyStudyDeskLogo className="w-full h-full object-contain" />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-xl font-black tracking-tight text-white flex items-center gap-1 leading-none">
+                  MY <span className="text-blue-500">STUDY</span> <span className="text-emerald-400">DESK</span>
+                </span>
+                <span className="text-[9px] text-slate-400 font-semibold tracking-wider uppercase mt-1 flex items-center gap-1">
+                  <span>📘 Plan.</span>
+                  <span className="text-slate-600">|</span>
+                  <span>✅ Focus.</span>
+                  <span className="text-slate-600">|</span>
+                  <span>🎯 Achieve.</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Counters and Controls */}
+            <div className="flex items-center gap-3">
+              {/* Streak Counter */}
+              <div className="flex items-center gap-2 bg-amber-500/10 border border-amber-500/30 px-3 py-1.5 rounded-xl shadow-inner">
+                <span className="text-base animate-pulse">🔥</span>
+                <div className="text-left">
+                  <p className="text-[9px] uppercase font-bold text-amber-400 tracking-wider">Streak</p>
+                  <p className="text-xs font-black text-amber-200">{user.streak} Days</p>
+                </div>
+              </div>
+
+              {/* Total Subjects Counter */}
+              <div className="flex items-center gap-2 bg-blue-500/10 border border-blue-500/30 px-3 py-1.5 rounded-xl">
+                <span className="text-base">📚</span>
+                <div className="text-left">
+                  <p className="text-[9px] uppercase font-bold text-blue-400 tracking-wider">Subjects</p>
+                  <p className="text-xs font-black text-blue-200">{totalSubjects}</p>
+                </div>
+              </div>
+
+              {/* Help Button */}
+              <button
+                onClick={() => setHelpModalOpen(true)}
+                className="flex items-center gap-1 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700/80 rounded-xl text-xs font-semibold text-slate-200 transition"
+              >
+                <span>💬</span>
+                <span>Help</span>
+              </button>
+
+              {/* Security PIN Lock Button */}
+              <button
+                onClick={lockVault}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700/80 rounded-xl text-xs font-semibold text-slate-200 transition"
+                title={securityPin ? 'Lock Desk' : 'Set Security PIN'}
+              >
+                <span>🔒</span>
+                <span>{securityPin ? (isVaultLocked ? 'Locked' : 'Lock') : 'Set PIN'}</span>
+              </button>
+
+              {/* Profile Avatar + Glowing Crown */}
+              <button
+                onClick={() => setProfileModalOpen(true)}
+                className="relative ml-1 flex items-center focus:outline-none"
+              >
+                {user.hasGlowingCrown && (
+                  <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 text-sm filter drop-shadow-[0_0_8px_rgba(250,204,21,0.9)] animate-bounce-slow">
+                    👑
+                  </span>
+                )}
+                <img
+                  src={user.avatarUrl}
+                  alt="Profile"
+                  className={`w-9 h-9 rounded-full object-cover border-2 transition ${
+                    user.hasGlowingCrown
+                      ? 'border-yellow-400 shadow-[0_0_12px_rgba(250,204,21,0.7)] ring-2 ring-yellow-400/30'
+                      : 'border-slate-700 hover:border-blue-500'
+                  }`}
+                />
+              </button>
+            </div>
+          </header>
+
+          {/* MAIN TWO-COLUMN DASHBOARD */}
+          <div className="flex-1 flex overflow-hidden">
+            {/* Left Sidebar: Subjects List */}
+            <aside className={`w-80 border-r p-4 flex flex-col justify-between ${user.neonTheme ? 'border-purple-900/40 bg-slate-950/50' : 'border-slate-800 bg-slate-900/30'}`}>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Desk Folders</h2>
+                  <span className="text-[10px] text-blue-400 font-bold bg-blue-500/10 px-2 py-0.5 rounded-full">{totalSubjects} Total</span>
+                </div>
+
+                <div className="space-y-2 overflow-y-auto max-h-[calc(100vh-250px)]">
+                  {subjects.map((sub) => {
+                    const count = getNoteCount(sub.id);
+                    const isSelected = sub.id === selectedSubjectId;
+
+                    return (
+                      <button
+                        key={sub.id}
+                        onClick={() => setSelectedSubjectId(sub.id)}
+                        className={`w-full text-left p-3 rounded-xl border transition flex items-center justify-between ${
+                          isSelected
+                            ? user.neonTheme
+                              ? 'bg-purple-950/60 border-purple-500 shadow-md shadow-purple-500/20'
+                              : 'bg-slate-800 border-blue-500 shadow-md shadow-blue-500/10'
+                            : 'bg-slate-900/60 border-slate-800 hover:border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        <div className="truncate pr-2">
+                          <p className="text-sm font-semibold text-white truncate">{sub.name}</p>
+                          <p className="text-[11px] text-slate-400">Desk Section</p>
+                        </div>
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-bold ${
+                          isSelected ? (user.neonTheme ? 'bg-purple-600 text-white' : 'bg-blue-600 text-white') : 'bg-slate-800 text-slate-400 border border-slate-700'
+                        }`}>
+                          {count} {count === 1 ? 'note' : 'notes'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Add Subject Form */}
+              <form onSubmit={handleAddSubject} className="pt-4 border-t border-slate-800 space-y-2">
+                <input
+                  type="text"
+                  placeholder="+ Create New Subject"
+                  value={newSubjectName}
+                  onChange={(e) => setNewSubjectName(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-blue-500 text-white"
+                />
+                <button
+                  type="submit"
+                  className="w-full py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition shadow-md shadow-blue-600/20"
+                >
+                  Add Desk Folder
+                </button>
+              </form>
+            </aside>
+
+            {/* Right Main Canvas: Notes for Active Subject */}
+            <main className="flex-1 p-6 overflow-y-auto space-y-6">
+              {activeSubject ? (
+                <>
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                    <div>
+                      <h2 className="text-2xl font-bold text-white flex items-center gap-2">
+                        <span>📖</span> {activeSubject.name}
+                      </h2>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Storing {filteredNotes.length} saved {filteredNotes.length === 1 ? 'note' : 'notes'} on your desk
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Add New Note */}
+                  <form onSubmit={handleAddNote} className={`border p-4 rounded-xl space-y-3 ${user.neonTheme ? 'bg-slate-900/80 border-purple-900/40' : 'bg-slate-900 border-slate-800'}`}>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">Add Topic Note</h3>
+                    <input
+                      type="text"
+                      placeholder="Note Title / Unit / Concept Name"
+                      value={newNoteTitle}
+                      onChange={(e) => setNewNoteTitle(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                    <textarea
+                      rows={3}
+                      placeholder="Write formulas, chapter summary, and revision points..."
+                      value={newNoteContent}
+                      onChange={(e) => setNewNoteContent(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                    <button
+                      type="submit"
+                      className={`px-4 py-2 text-white font-semibold text-xs rounded-lg transition shadow-md ${user.neonTheme ? 'bg-purple-600 hover:bg-purple-500 shadow-purple-600/20' : 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/20'}`}
+                    >
+                      Save to Study Desk
+                    </button>
+                  </form>
+
+                  {/* Note Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {filteredNotes.map((note) => (
+                      <div key={note.id} className={`border p-4 rounded-xl space-y-2 transition ${user.neonTheme ? 'bg-slate-900/90 border-purple-900/50 hover:border-purple-500' : 'bg-slate-900 border-slate-800 hover:border-slate-700'}`}>
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-base font-bold text-white">{note.title}</h4>
+                          <span className="text-[10px] text-slate-500">Active</span>
+                        </div>
+                        <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">{note.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-64 text-slate-500 text-sm">
+                  <p>Select or create a subject to view stored notes.</p>
+                </div>
+              )}
+            </main>
+          </div>
+
+          {/* --- AUTH MODAL (REGISTRATION / MULTI-AUTH) --- */}
+          {authModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
+              <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl w-full max-w-md shadow-2xl space-y-6">
+                <div className="text-center">
+                  <div className="w-14 h-14 rounded-2xl bg-white flex items-center justify-center p-1.5 shadow-lg mx-auto mb-3 border border-slate-200">
+                    <MyStudyDeskLogo className="w-full h-full object-contain" />
+                  </div>
+                  <h2 className="text-2xl font-black text-white">Join MY STUDY DESK</h2>
+                  <p className="text-xs text-slate-400 mt-1">Plan. Focus. Achieve. — Store all your notes virtually</p>
+                </div>
+
+                {/* OAuth Provider Icons */}
+                <div className="grid grid-cols-3 gap-2.5">
+                  <button onClick={() => handleOAuthLogin('Google')} className="py-2 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-semibold text-white transition flex items-center justify-center gap-1.5">
+                    <span>🔴</span> Google
+                  </button>
+                  <button onClick={() => handleOAuthLogin('GitHub')} className="py-2 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-semibold text-white transition flex items-center justify-center gap-1.5">
+                    <span>🐱</span> GitHub
+                  </button>
+                  <button onClick={() => handleOAuthLogin('Discord')} className="py-2 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-semibold text-white transition flex items-center justify-center gap-1.5">
+                    <span>🎮</span> Discord
+                  </button>
+                </div>
+
+                <div className="relative flex items-center justify-center">
+                  <div className="border-t border-slate-800 w-full" />
+                  <span className="bg-slate-900 px-3 text-[10px] text-slate-500 uppercase tracking-wider">or sign in with</span>
+                  <div className="border-t border-slate-800 w-full" />
+                </div>
+
+                {/* Method Switcher */}
+                <div className="flex bg-slate-800 p-1 rounded-lg">
+                  <button
+                    onClick={() => setAuthMethod('email')}
+                    className={`flex-1 py-1.5 text-xs font-medium rounded-md transition ${authMethod === 'email' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                  >
+                    Email
+                  </button>
+                  <button
+                    onClick={() => setAuthMethod('phone')}
+                    className={`flex-1 py-1.5 text-xs font-medium rounded-md transition ${authMethod === 'phone' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                  >
+                    Phone OTP
+                  </button>
+                </div>
+
+                {authMethod === 'email' ? (
+                  <form onSubmit={handleEmailAuth} className="space-y-3">
+                    <input type="text" required placeholder="Full Name" className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-blue-500" />
+                    <input type="email" required placeholder="student@college.edu" className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-blue-500" />
+                    <input type="password" required placeholder="Password (Min 8 chars)" className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-blue-500" />
+                    <button type="submit" className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 font-semibold text-xs text-white rounded-lg transition shadow-lg shadow-blue-600/20">
+                      Create Student Account
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handlePhoneSubmit} className="space-y-3">
+                    <input
+                      type="tel"
+                      required
+                      disabled={phoneStep === 'verify'}
+                      placeholder="+91 98765 43210"
+                      value={phoneInput}
+                      onChange={(e) => setPhoneInput(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-blue-500 disabled:opacity-50"
+                    />
+                    {phoneStep === 'verify' && (
+                      <input
+                        type="text"
+                        maxLength={6}
+                        required
+                        placeholder="6-Digit OTP"
+                        value={otpInput}
+                        onChange={(e) => setOtpInput(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-center tracking-widest text-base font-mono text-white focus:outline-none focus:border-blue-500"
+                      />
+                    )}
+                    <button type="submit" className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 font-semibold text-xs text-white rounded-lg transition shadow-lg shadow-blue-600/20">
+                      {phoneStep === 'send' ? 'Send Verification OTP' : 'Verify & Enter Desk'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* --- PROFILE & SECRET PROMO CODE MODAL --- */}
+          {profileModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+              <div className={`border w-full max-w-md rounded-2xl shadow-2xl p-6 space-y-6 ${user.neonTheme ? 'bg-slate-900 border-purple-500/50' : 'bg-slate-900 border-slate-800'}`}>
+                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <span>⚙️</span> Student Desk Profile
+                  </h3>
+                  <button onClick={() => setProfileModalOpen(false)} className="text-slate-400 hover:text-white text-xs">✕ Close</button>
+                </div>
+
+                {/* Avatar and Info */}
+                <div className="flex items-center gap-4">
+                  <div className="relative">
+                    {user.hasGlowingCrown && (
+                      <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 text-sm filter drop-shadow-[0_0_8px_rgba(250,204,21,0.9)] animate-bounce-slow">
+                        👑
+                      </span>
+                    )}
+                    <img
+                      src={user.avatarUrl}
+                      alt="Profile Preview"
+                      className={`w-16 h-16 rounded-full object-cover border-2 ${user.hasGlowingCrown ? 'border-yellow-400 ring-2 ring-yellow-400/40' : 'border-slate-700'}`}
+                    />
+                    {user.hasMasterBadge && (
+                      <span className="absolute -bottom-1 -right-1 bg-gradient-to-r from-amber-500 to-yellow-300 text-slate-950 text-[8px] font-black px-1.5 py-0.2 rounded-full border border-amber-200">
+                        MASTER
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <label className="cursor-pointer inline-flex items-center px-3 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-semibold text-slate-200 transition">
+                      Upload New Picture
+                      <input type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
+                    </label>
+                    <p className="text-[10px] text-slate-500 mt-1">Change photo from device storage</p>
+                  </div>
+                </div>
+
+                {/* Edit Name */}
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">Display Name</label>
+                    <input
+                      type="text"
+                      value={user.name}
+                      onChange={(e) => setUser({ ...user, name: e.target.value })}
+                      className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Promo Code Section (Code is never displayed in UI) */}
+                <div className="pt-4 border-t border-slate-800">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Redeem Promo Code
+                  </label>
+                  <form onSubmit={handleApplyPromo} className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Enter promo or voucher code"
+                      value={promoCodeInput}
+                      onChange={(e) => setPromoCodeInput(e.target.value)}
+                      className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500"
+                    />
+                    <button type="submit" className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs rounded-lg transition">
+                      Apply
+                    </button>
+                  </form>
+                  {promoMessage.text && (
+                    <p className={`text-[11px] mt-1.5 font-medium ${promoMessage.type === 'success' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {promoMessage.text}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* --- HELP SECTION MODAL (mystudydesk.help@gmail.com & DISCORD) --- */}
+          {helpModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+              <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl shadow-2xl p-6 space-y-5">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                  <div>
+                    <h3 className="text-base font-bold text-white flex items-center gap-1.5">
+                      <span>💬</span> MY STUDY DESK Support
+                    </h3>
+                    <p className="text-[11px] text-slate-400">Reach out directly or join our community</p>
+                  </div>
+                  <button onClick={() => setHelpModalOpen(false)} className="text-slate-400 hover:text-white text-xs">✕</button>
+                </div>
+
+                {/* Side-by-side Support Channels */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Gmail Support */}
+                  <div className="bg-slate-950 border border-slate-800 p-3.5 rounded-xl flex flex-col justify-between space-y-2">
+                    <div>
+                      <span className="text-[9px] uppercase font-bold text-blue-400">Official Gmail</span>
+                      <p className="text-[11px] font-mono font-semibold text-slate-200 truncate mt-0.5">
+                        mystudydesk.help@gmail.com
+                      </p>
+                    </div>
+                    <div className="flex gap-1.5 pt-1">
+                      <button
+                        onClick={() => {
+                          navigator.clipboard.writeText('mystudydesk.help@gmail.com');
+                          setCopiedEmail(true);
+                          setTimeout(() => setCopiedEmail(false), 2000);
+                        }}
+                        className="flex-1 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded text-[10px] font-medium text-slate-200 transition"
+                      >
+                        {copiedEmail ? '✓ Copied' : 'Copy'}
+                      </button>
+                      <a
+                        href="mailto:mystudydesk.help@gmail.com?subject=MY STUDY DESK Support Request"
+                        className="flex-1 py-1 bg-blue-600 hover:bg-blue-500 rounded text-[10px] font-semibold text-white text-center transition"
+                      >
+                        Open Mail
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Discord Support (Coming Soon) */}
+                  <div className="bg-slate-950/60 border border-dashed border-slate-800 p-3.5 rounded-xl flex flex-col justify-between space-y-2">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[9px] uppercase font-bold text-indigo-400">Discord</span>
+                        <span className="bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 text-[8px] font-bold px-1 py-0.2 rounded-full uppercase">
+                          Coming Soon
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">MY STUDY DESK Community Hub</p>
+                    </div>
+                    <button disabled className="w-full py-1 bg-slate-800/40 text-slate-600 rounded text-[10px] font-medium cursor-not-allowed">
+                      Join Server
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* --- 4-DIGIT SECURITY PIN MODAL --- */}
+          {pinModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-4">
+              <div className="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 text-center space-y-5">
+                <div className="w-12 h-12 bg-blue-600/10 border border-blue-500/30 text-blue-400 rounded-2xl flex items-center justify-center mx-auto text-xl">
+                  🔒
+                </div>
+
+                <div>
+                  <h3 className="text-base font-bold text-white">
+                    {pinMode === 'set'
+                      ? isConfirmingPinStep
+                        ? 'Confirm 4-Digit PIN'
+                        : 'Set 4-Digit Security PIN'
+                      : 'Unlock MY STUDY DESK'}
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-1">
+                    {pinMode === 'set'
+                      ? isConfirmingPinStep
+                        ? 'Re-enter your 4-digit code to confirm'
+                        : 'Protect your notes and subjects with a secret PIN'
+                      : 'Enter your 4-digit code to access your desk'}
+                  </p>
+                </div>
+
+                <form onSubmit={pinMode === 'set' ? handleSetPinSubmit : handleUnlockSubmit} className="space-y-4">
+                  <div className="flex justify-center gap-3">
+                    {[0, 1, 2, 3].map((index) => (
+                      <input
+                        key={index}
+                        ref={(el) => (pinRefs.current[index] = el)}
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={1}
+                        value={isConfirmingPinStep ? confirmPin[index] : enteredPin[index]}
+                        onChange={(e) => handlePinDigitChange(index, e.target.value, isConfirmingPinStep)}
+                        className="w-12 h-12 text-center text-xl font-bold bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                      />
+                    ))}
+                  </div>
+
+                  {pinError && <p className="text-xs text-rose-400 font-medium">{pinError}</p>}
+
+                  <div className="space-y-2 pt-2">
+                    <button
+                      type="submit"
+                      className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs rounded-xl transition shadow-lg shadow-blue-600/20"
+                    >
+                      {pinMode === 'set' ? (isConfirmingPinStep ? 'Confirm & Save PIN' : 'Next') : 'Unlock Desk'}
+                    </button>
+                    {!isVaultLocked && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPinModalOpen(false);
+                          setIsConfirmingPinStep(false);
+                        }}
+                        className="w-full py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-xl transition"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<MyStudyDeskApp />);
+  </script>
+</body>
+</html>
